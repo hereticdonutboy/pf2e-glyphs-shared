@@ -1,0 +1,220 @@
+openapi: 3.0.3
+info:
+  title: PF2e Glyph API
+  version: 1.0.0
+  description: API for PF2e spell glyph encoding and lookup
+
+servers:
+  - url: http://localhost:8080/api
+    description: Local development
+
+paths:
+
+  /spells:
+    get:
+      summary: List spells
+      operationId: listSpells
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: rank
+          in: query
+          schema: { type: integer }
+        - name: tradition
+          in: query
+          schema: { type: string, enum: [arcane, divine, occult, primal] }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Paginated spell list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpellPage' }
+
+  /spells/{id}:
+    get:
+      summary: Get spell by ID
+      operationId: getSpell
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Spell detail with glyph
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SpellDetail' }
+        '404':
+          description: Spell not found
+
+  /spells/{id}/glyph:
+    get:
+      summary: Get glyph binary strings for a spell
+      operationId: getSpellGlyph
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Glyph encoding
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GlyphEncoding' }
+        '404':
+          description: Spell not found
+
+  /ingest/spell:
+    post:
+      summary: Ingest a single spell JSON file
+      operationId: ingestSpell
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Ingest result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestResult' }
+        '400':
+          description: Malformed file
+
+  /ingest/spells:
+    post:
+      summary: Ingest multiple spell JSON files
+      operationId: ingestSpells
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: Ingest result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IngestResult' }
+
+  /enums:
+    get:
+      summary: Get all enum lookup tables for frontend dropdowns
+      operationId: getEnums
+      responses:
+        '200':
+          description: All enums
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnumTables' }
+
+components:
+  schemas:
+
+    SpellSummary:
+      type: object
+      properties:
+        id:          { type: string, format: uuid }
+        name:        { type: string }
+        displayName: { type: string }
+        rank:        { type: integer }
+        traditions:  { type: integer, description: "Bitmask A=1 D=2 O=4 P=8" }
+
+    SpellDetail:
+      allOf:
+        - $ref: '#/components/schemas/SpellSummary'
+        - type: object
+          properties:
+            castTime:     { type: integer }
+            defense:      { type: integer }
+            areaIdx:      { type: integer }
+            rangeIdx:     { type: integer }
+            durationIdx:  { type: integer }
+            hasTarget:    { type: boolean }
+            hasDamage:    { type: boolean }
+            elementIdx:   { type: integer }
+            funcTraitIdx: { type: integer }
+            glyph:        { $ref: '#/components/schemas/GlyphEncoding' }
+            ingestedAt:   { type: string, format: date-time }
+
+    GlyphEncoding:
+      type: object
+      properties:
+        spellId:
+          type: string
+          format: uuid
+        nodeCount:
+          type: integer
+          example: 23
+        attributes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttributeEncoding'
+
+    AttributeEncoding:
+      type: object
+      properties:
+        name:         { type: string, example: "rank" }
+        k:            { type: integer, example: 1 }
+        valueIndex:   { type: integer }
+        binaryString: { type: string, example: "00000000000000000000101" }
+
+    SpellPage:
+      type: object
+      properties:
+        content:       { type: array, items: { $ref: '#/components/schemas/SpellSummary' } }
+        totalElements: { type: integer }
+        totalPages:    { type: integer }
+        page:          { type: integer }
+        size:          { type: integer }
+
+    IngestResult:
+      type: object
+      properties:
+        added:    { type: integer }
+        updated:  { type: integer }
+        skipped:  { type: integer }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              filename: { type: string }
+              reason:   { type: string }
+
+    EnumTables:
+      type: object
+      properties:
+        areas:       { type: array, items: { $ref: '#/components/schemas/EnumEntry' } }
+        ranges:      { type: array, items: { $ref: '#/components/schemas/EnumEntry' } }
+        durations:   { type: array, items: { $ref: '#/components/schemas/EnumEntry' } }
+        elements:    { type: array, items: { $ref: '#/components/schemas/EnumEntry' } }
+        funcTraits:  { type: array, items: { $ref: '#/components/schemas/EnumEntry' } }
+
+    EnumEntry:
+      type: object
+      properties:
+        idx:   { type: integer }
+        label: { type: string }
